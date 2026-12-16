@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"uuid"
 )
 
 type Keyring interface {
@@ -20,21 +21,26 @@ type StoredDocument struct {
 }
 
 func StoreDocument(contents []byte, uploadDirectory string, encryptionKeyring Keyring) (StoredDocument, bool, error) {
-	storedContents, encrypted, err := encryptDocument(contents, encryptionKeyring)
-	if err != nil {
-		return StoredDocument{}, false, err
+	contentType, extention, valid := detectDocumentType(contents)
+	if !valid {
+		return StoredDocument{}, false, nil
 	}
+	storedContents, encrypted, err := encryptDocument(contents, encryptionKeyring)
 	if err := os.MkdirAll(uploadDirectory, 0o755); err != nil {
 		return StoredDocument{}, false, fmt.Errorf("create upload directory: %w", err)
 	}
-	storagePath := filepath.Join(uploadDirectory, "uploaded-document")
+	if err != nil {
+		return StoredDocument{}, false, err
+	}
+	identifier := uuid.NewV4()
+	storagePath := filepath.Join(uploadDirectory, identifier.String()+extention)
 	if encrypted {
 		storagePath += ".enc"
 	}
-	if err := writeDocument(storagePath, storedContents, encrypted); err != nil {
+	if err = writeDocument(storagePath, storedContents, encrypted); err != nil {
 		return StoredDocument{}, false, err
 	}
-	return StoredDocument{ContentType: "application/octet-stream", StoragePath: storagePath}, true, nil
+	return StoredDocument{ContentType: contentType, StoragePath: storagePath}, true, nil
 }
 
 func detectDocumentType(contents []byte) (string, string, bool) {
