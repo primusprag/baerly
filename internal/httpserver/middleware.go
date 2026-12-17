@@ -9,6 +9,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,6 +65,30 @@ func cspNonce(next http.Handler) http.Handler {
 		request = request.WithContext(httpx.WithCSPNonce(request.Context(), nonce))
 		next.ServeHTTP(responseWriter, request)
 	})
+}
+
+func CSRFMiddleware(appOrigin string, rendrer *templates.Renderer) middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+			if request.Method == "POST" {
+				requestOrigin := request.Header.Get("Origin")
+				if requestOrigin == "" {
+					refUrl, err := url.Parse(request.Referer())
+					if err != nil {
+						http.Error(responseWriter, http.StatusText(http.StatusForbidden)+" error parsing referer", http.StatusForbidden)
+					}
+					if refUrl.Host != "" {
+						requestOrigin = refUrl.Scheme + "://" + refUrl.Host
+					}
+				}
+				if requestOrigin != appOrigin {
+					http.Error(responseWriter, http.StatusText(http.StatusForbidden)+" bad origin", http.StatusForbidden)
+					return
+				}
+			}
+			next.ServeHTTP(responseWriter, request)
+		})
+	}
 }
 
 func recoverPanics(logger *logging.Logger, renderer *templates.Renderer) middleware {

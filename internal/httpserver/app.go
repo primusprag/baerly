@@ -238,6 +238,7 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 		mainMux,
 		setNosniff,
 		cspNonce,
+		CSRFMiddleware(options.AppOrigin, renderer),
 		recoverPanics(logger, renderer),
 	)
 	return &Application{Handler: handler, publicRoot: publicRoot}, nil
